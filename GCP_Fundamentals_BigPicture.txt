@@ -1,0 +1,23 @@
+1- A query is simply a question asked from data; SQL is the language we use to ask it, and a table is the place where the answer lives.
+
+2- Storage is any place where data stays so it can be read later. In the cloud, it comes in three flavours: files (GCS), app databases (Firestore), and analytical warehouses (BigQuery). All of them save data, but each is organized for a different job.
+
+3- GCS is like Google Drive for programs: files (objects) live in buckets. It is where we keep things, not where we ask questions about them (raw CSVs, images, backups, logs).
+
+4- BigQuery is storage plus a powerful query engine. Once raw data in GCS is cleaned and loaded into BigQuery tables, we can ask questions over billions of rows in seconds without managing any server. So, "if it is a file to keep, use GCS; if it is data to question, use BigQuery."
+
+5- Firestore is the fast memory of an app (e.g., one user's cart), storing documents in collections. In contrast, BigQuery is the slow-thinking analyst scanning millions of rows. One serves the app, the other serves the decision makers.
+
+6- A container packs an app with everything it needs so that it runs the same everywhere; Kubernetes is the manager that starts, restarts and scales many containers; GKE is Kubernetes managed by Google. So, GKE is where our apps live and breathe.
+
+7- IAM is the security guard of the whole cloud: nothing is accessible by default. Every access rule is a sentence of three parts: who (a person or a service account) can do what (a role) on which resource (a bucket, a dataset, a project).
+
+8- A permission is a single key (one action), and a role is a keyring (a named bundle of permissions). We never hand out single keys; we hand out keyrings. Basic roles (Owner/Editor/Viewer) are too broad, so in practice predefined roles are preferred.
+
+9- A service account is an identity for a program, not a person. It lets apps act with only the access they need (least privilege), keeps them working when people leave, and makes logs clear about which app did what. On GKE, Workload Identity links an app to its service account without risky JSON keys.
+
+10- The principle of least privilege is the heart of cloud security: give the minimum access, on the narrowest resource, to the right identity.
+
+11- Monitoring is the car dashboard of our systems: metrics show numbers over time, logs tell the story of what happened, dashboards give the big picture, and alerts wake us up before users notice the problem.
+
+12- The whole picture in one breath: raw data lands in GCS, gets analyzed in BigQuery, apps run on GKE and remember users in Firestore, IAM decides who touches what, and Monitoring watches it all.
