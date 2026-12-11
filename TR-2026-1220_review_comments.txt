@@ -1,0 +1,387 @@
+======================================================================
+IEEE Transactions on Reliability - Manuscript TR-2026-1220
+"ECLIPSE: Embedding-Centered Foundation-Model Federated Knowledge
+ Transfer for Data-Free Edge Intelligence"
+======================================================================
+
+DECISION:   MAJOR REVISION (same three reviewers will re-evaluate)
+SCORE:      No numeric score was given in the decision letter.
+            Reviewer leaning, as I read the comments:
+              - Reviewer 1: moderately positive (constructive, fixable concerns)
+              - Reviewer 2: critical (detailed, verifiable demands; the key reviewer)
+              - Reviewer 3: negative (doubts novelty, evaluation and fit)
+DEADLINE:   24-Dec-2026
+PAGE LIMIT: 15 pages INCLUDING appendix and supplementary material
+            (over 15 = rejected without review). The current manuscript is
+            14 pages, so new content must be offset by cuts.
+DELIVERABLES: revised manuscript + separate point-by-point response.
+
+======================================================================
+PART A - ALL COMMENTS SORTED FROM EASIEST TO HARDEST
+(Tags: AE = Associate Editor, R1/R2/R3 = Reviewer 1/2/3)
+======================================================================
+
+--- EASY: text / editing only --------------------------------------
+
+1. Fix the Table II vs Table IV numbers for ECLIPSE on CIFAR-10
+   [R2.2, AE-2]
+   Table II reports 64.82 / 71.46, but the heterogeneous column of
+   Table IV reports 58.84 / 59.21 (the baseline values agree between the
+   two tables). Find which number is correct and make both tables
+   agree. (This becomes harder if it turns out to be a real bug.)
+
+2. Tone down overclaims about results
+   [R1.1, R2.3, R2.4 (wording), AE-2]
+   - PlantVillage and EuroSAT: SIDCLIP is better, but the text says
+     ECLIPSE beats all baselines.
+   - PathMNIST: several baselines and the Local model are better, but
+     the text says ECLIPSE "remains competitive".
+   - Table IV: FedDCL beats ECLIPSE in the G setting, and Z2L,
+     Open-Vocabulary and SIDCLIP beat it in the P setting. The claim of
+     "more consistent performance than all baselines" is not supported
+     (ECLIPSE drops 2.93 points vs 2.59 for FedDCL).
+
+3. Explain how F_phi^v(x_hat) becomes logits in Eq. (4)-(5)
+   [R1.4, AE-4]
+   State exactly how the visual embedding is turned into class logits
+   and probabilities (e.g., cosine similarity to the text anchors with
+   a temperature, then softmax, or an extra linear head). Also say
+   which parameters are trained.
+
+4. Redefine the "Centralized" upper bound
+   [R2.5 (wording), AE-2]
+   On Imagenette, ECLIPSE and some baselines beat "Centralized". Call it
+   an upper bound only for training the local architecture from
+   scratch on pooled data.
+
+5. Discuss the assumption that class anchors / label sets are known
+   in advance
+   [R3, AE-4]
+   Add a limitations paragraph: where this holds, and possible
+   extensions (open-set or label-set negotiation).
+
+--- MODERATE: reporting, related work, small extra runs -------------
+
+6. Report total local epochs per method and confirm baselines were tuned
+   [R2.8, AE-3]
+   ECLIPSE uses 50 local epochs and the baselines use 1 epoch per round.
+   Add a table with total local epochs (and rounds) for every method,
+   plus the tuning protocol. A few reruns may be needed.
+
+7. Revise the novelty claims and Table I; add missing related work
+   [R2.6 (text), R1.2 (text), AE-3]
+   Cite and position against FedDISC (Yang et al.), FGL (Zhang et al.),
+   one-shot FL (Guha et al.), and "Learning to Learn from APIs:
+   Black-Box Data-Free Meta-Learning" (ICML 2023). Explain clearly what
+   the shared VLM embedding space adds. Remove "first single-round /
+   no public data" claims that these works already cover.
+
+8. Add the Edge-FM methods to Table II and define the device resource
+   budget
+   [R2.7, AE-3]
+   Edge-FM methods reach 89.27-93.01%. Add them to Table II and state the
+   device memory, compute and energy budget that rules them out, so
+   readers can judge the tradeoff.
+
+9. Respond to "FedAvg reaches >80% on CIFAR-10 (IID)"
+   [R3]
+   Explain the setting (single round, non-IID, heterogeneous models,
+   small local data). Ideally add a multi-round FedAvg reference with
+   its total communication cost, so the comparison is fair.
+
+10. Give a balanced account of communication vs server compute/energy
+    [R3, AE-3]
+    - Compare bytes uploaded (one embedding per sample, plus labels) with
+      CNN parameter exchange per round x rounds. R3 argues that ECLIPSE
+      sends something close to training data, and that large transfers
+      fail more often.
+    - Measure the server-side GPU time and energy for diffusion
+      synthesis, FM adaptation and distillation, and report it honestly.
+
+--- HARD: new methods / experiments ---------------------------------
+
+11. Add a reliability safeguard: client-side validation fallback
+    [R2.4, AE-2]
+    On PathMNIST, ECLIPSE (54.76 / 61.93) is far below Local
+    (77.85 / 87.80), so a client would be better off not participating.
+    Add a fallback: each client validates the global model on held-out
+    local data and keeps its local model if the global one is worse.
+    Report results with the fallback in place.
+
+12. Add an FM-based upper bound: centralized distillation from a
+    LoRA-tuned CLIP into the local architecture
+    [R2.5, AE-2]
+
+13. Test much more diverse client architectures
+    [R1.3, AE-4]
+    The current setup only varies the depth of VGG-style CNNs. Add a mix
+    such as ResNet, MobileNet/EfficientNet and a small ViT. Also discuss
+    the coupling R1 points out: every client must retrain its encoder
+    with the CLIP-anchor alignment objective.
+
+14. Test stronger heterogeneity and scalability
+    [R1.2]
+    Client-domain heterogeneity (different clients from different
+    domains), stronger architecture heterogeneity, and scaling with the
+    number of clients (e.g., 10 -> 50 -> 100).
+
+15. Add FedDISC and FGL as baselines
+    [R2.6, AE-3]
+    Both need Stable Diffusion pipelines to be implemented or adapted,
+    which costs a lot of compute.
+
+--- HARDEST: core threat to the paper --------------------------------
+
+16. Privacy: embedding inversion leakage and label-distribution leakage
+    [R2.1, R3, AE-1]  <-- top priority for the AE and all reviewers
+    - By design, the server builds an image whose CLIP embedding matches
+      each private sample's embedding. That is an inversion attack on
+      every sample.
+    - Measure similarity between each synthetic image and its source
+      private image: SSIM, LPIPS and nearest-neighbor retrieval accuracy
+      against the private set. Optionally add a stronger dedicated
+      inversion attacker as a worst case.
+    - Discuss the per-device label distributions that leak because labels
+      are uploaded.
+    - Propose and evaluate countermeasures, e.g., DP noise or clipping
+      on the embeddings, class-level or aggregated embeddings instead of
+      per-sample ones, and label-histogram protection. Show the
+      privacy-utility trade-off.
+    - Relate this to R3's references: Fredrikson'15, Shokri'17,
+      Song & Raghunathan'20, Hayet'22, Li'23, Sun'26.
+
+17. Limited novelty / fit with the reliability and trustworthiness scope
+    [R3, R2 (general remarks), AE summary]
+    R3 finds the new idea limited and calls it a "theory-only work". R2
+    also raises the correctness and relevance of the theoretical analysis
+    and the fit with the special section's scope, but gives no itemized
+    detail. Reframe the contribution around reliability and
+    trustworthiness: the privacy analysis (item 16), the fallback
+    safeguard (item 11) and failure modes. Also check the theoretical
+    analysis. This is the hardest to "fix" because it depends on the
+    reviewers' judgment.
+
+--- CROSS-CUTTING CONSTRAINT ----------------------------------------
+* 15-page hard limit: there is about 1 page of headroom. Plan cuts, such
+  as compressing related work, merging tables and shortening the theory
+  exposition.
+
+======================================================================
+PART B - ORIGINAL COMMENTS (verbatim)
+======================================================================
+
+Associate Editor's Summary
+--------------------------
+The reviewers have carefully assessed your manuscript and recognized the
+potential practical value of transferring foundation model capabilities to
+edge networks in a data-free federated setting. However, all three reviewers
+have identified significant concerns regarding privacy guarantees, empirical
+consistency, baseline positioning, and technical clarity that must be
+resolved in a major revision. Please address the following primary points in
+your revision and point-by-point response:
+
+1. Privacy Guarantees and Inversion Risk: Uploading individual sample
+embeddings alongside class labels allows the server-side diffusion pipeline
+to reconstruct visual inputs matching those representations. You must
+thoroughly investigate the potential for embedding inversion leakage,
+quantitatively evaluate the visual and feature similarity between
+reconstructed surrogate images and source private images (e.g., via SSIM,
+LPIPS, or nearest-neighbor retrieval), and discuss countermeasures or
+fallback mechanisms to align with the trustworthy and reliable AI scope.
+
+2. Empirical Corrections and Claims: Carefully rectify inconsistencies in
+reported results and calibrate overclaims across the text. In particular,
+address the numerical discrepancies between Table II and Table IV, revise
+unsupported claims regarding dominance over baselines on datasets such as
+PlantVillage, EuroSAT, and PathMNIST where several baselines or local models
+outperform ECLIPSE, and clarify the definition and appropriateness of
+centralized upper bounds (especially when compared against LoRA-tuned
+models). On tasks like PathMNIST where performance drops below the local
+baseline, discuss reliability safeguards such as client-side validation
+fallbacks.
+
+3. Benchmarking and Fairness: Strengthen the comparative evaluation by
+positioning your framework against relevant one-shot and generative
+federated learning paradigms (such as FedDISC and FGL). Clearly state the
+edge resource budgets, justify the total local training epochs across
+methods (e.g., 50 local epochs in ECLIPSE versus iterative baseline
+schedules), and provide a balanced accounting of communication bandwidth
+versus server-side computation/energy overhead.
+
+4. Methodological and Mathematical Clarity: Clarify the exact mechanism by
+which visual embeddings F_phi^v(x_hat) are converted into class logits and
+probability distributions when computing the cross-entropy and KL divergence
+losses in Equations (4) and (5). Additionally, discuss the practical
+implications of assuming a priori known class anchors and evaluate framework
+flexibility under more realistic, diverse local model architectures beyond
+varying CNN depths.
+
+Reviewer 1
+----------
+Summary:
+This paper proposes ECLIPSE, a data-free federated knowledge-transfer
+framework that uses a VLM embedding space as a shared reference space across
+clients. Each client aligns its local encoder to CLIP-derived class anchors
+and uploads sample-level embeddings. The server then reconstructs synthetic
+data from these embeddings, adapts the foundation model, and distills the
+adapted knowledge into a lightweight global model for edge deployment.
+
+Strengths:
+The paper addresses a practically meaningful privacy and resource-efficiency
+problem by avoiding direct transmission of raw client data or local models
+and by keeping the foundation model on the server. I also find the overall
+pipeline technically coherent: shared embedding alignment provides a natural
+way to aggregate heterogeneous client knowledge, while embedding-guided
+reconstruction and server-side distillation enable lightweight deployment.
+
+Concerns:
+1. The paper states that ECLIPSE remains superior to all baselines on
+PlantVillage and EuroSAT, while SIDCLIP actually performs better in both
+settings. The gap is even larger on PathMNIST, where several baselines
+substantially outperform ECLIPSE. The claims regarding robustness across
+domain-specific tasks should therefore be revised.
+
+2. The overall pipeline is closely related to Learning to Learn from APIs:
+Black-Box Data-Free Meta-Learning (ICML2023), which also recovers surrogate
+data from multiple inaccessible knowledge sources and transfers the knowledge
+into a unified model. That work further studies heterogeneous source
+architectures and domains. ECLIPSE should better clarify the distinction
+introduced by its shared VLM embedding space and ideally study similar
+questions such as stronger client heterogeneity, client-domain heterogeneity,
+and scalability with the number of clients.
+
+3. Although clients may use different backbones, every client must
+explicitly retrain its encoder with the shared CLIP-anchor alignment
+objective before uploading embeddings. Therefore, the clients are still
+tightly coupled through a common representation-learning objective. The
+current heterogeneity experiment only varies the depth of VGG-style CNNs,
+which may not fully demonstrate flexibility across substantially different
+local models.
+
+4. The paper defines F_phi^v(.) as the CLIP visual encoder embedding, but
+later directly applies cross-entropy and KL divergence to F_phi^v(x_hat) in
+Eq. (4)-(5). It is unclear how the embedding is converted into class logits
+or probability distributions, and whether an additional classifier or
+text-anchor similarity is used. This should be clarified for
+reproducibility.
+
+Assessment:
+I acknowledge the motivation and I hope the authors can clarify the
+concerns. Apologies for any typos, especially the LaTeX notation.
+
+Reviewer 2
+----------
+The manuscript proposes ECLIPSE, a single-round federated knowledge transfer
+framework for resource-constrained edge networks. The problem is relevant to
+the special section, and the motivation around the missing shared reference
+space in data-free FKT is well articulated.
+
+However, I have serious concerns about the privacy claims, the correctness
+and relevance of the theoretical analysis, the internal consistency of the
+experimental results, the positioning against one-shot generative FL, and the
+fit with the reliability and trustworthiness scope of the special section.
+These concerns are detailed below.
+
+1. Each device uploads H_n, which contains one embedding per private sample
+together with its label, and the server is explicitly built to synthesize,
+for each received embedding, an image whose CLIP embedding matches it. This
+is an embedding inversion attack performed by design on every private
+sample. The authors should quantify leakage by measuring the similarity
+between each synthetic image and its source private image, for example with
+LPIPS, SSIM and nearest-neighbour retrieval accuracy against the private set
+and discuss the leakage of per-device label distributions that follows from
+uploading labels.
+
+2. Table II reports ECLIPSE on CIFAR-10 at 64.82 and 71.46, and the baseline
+values in Table II match the heterogeneous column of Table IV, but ECLIPSE in
+the heterogeneous column of Table IV reaches only 58.84 and 59.21.
+
+3. In Table IV, ECLIPSE is outperformed in the G setting by FedDCL under both
+configurations, and in the P setting by Z2L, Open-Vocabulary and SIDCLIP
+under both configurations. The text states that ECLIPSE achieves more
+consistent performance than all baselines, which the table does not support.
+The drop in G from the non-heterogeneous to the heterogeneous setting is 2.93
+points for ECLIPSE versus 2.59 points for FedDCL.
+
+4. On PathMNIST, ECLIPSE reaches 54.76 and 61.93, well below the Local lower
+bound of 77.85 and 87.80, which means devices would be better off not
+participating. The text describes the method as remaining competitive on
+PathMNIST, which should be revised. For a reliability venue this result
+deserves a safeguard, for example a validation-based fallback to the local
+model when the global model underperforms.
+
+5. On Imagenette, ECLIPSE and several baselines exceed the Centralized upper
+bound. Centralized is an upper bound only for training the local
+architecture from scratch on pooled data and should be described as such.
+Centralized distillation from LoRA-tuned CLIP into the local architecture
+would be the appropriate upper bound for FM-based methods.
+
+6. FedDISC by Yang et al. uploads CLIP image features to the server and uses
+Stable Diffusion to generate surrogate data in a single round, FGL by Zhang
+et al. uploads prompts for server-side generation, and Guha et al.
+introduced the one-shot FL setting. These methods share the single-round
+property, server-side generation and the absence of public data, so the
+novelty claims and Table I need to be revised, and at least FedDISC and FGL
+should be included as baselines.
+
+7. The introduction and Section IV-C report Edge-FM accuracies of 89.27 to
+93.01 percent, far above ECLIPSE, but these methods are excluded from Table
+II. Please include them in Table II for completeness and define the device
+resource budget that rules them out, so that readers can judge the tradeoff
+themselves.
+
+8. ECLIPSE uses 50 local epochs, whereas baselines use one epoch per round.
+Please confirm that baselines were tuned and report the total local epochs
+for each method.
+
+Reviewer 3
+----------
+This manuscript presents a theory for the Federated Knowledge Transfer (FKT)
+approach where compact knowledge representations replaces traditional
+parameter (weights/gradients) exchange in Federated Learning. The proposed
+technique replaces the existing shared input reference space (shared public
+data) with a shared embedding reference space. The paper presents a
+technique for generating edge-local embeddings aided by class-level
+knowledge provided by the server. Embeddings from multiple edge devices form
+the shared embedding reference space that the server hosting the global
+model can use. The server finetunes/adapts the global transformer model
+using the embeddings available in the shared space (i.e., the global model
+is trained on aggregated information collected from edge devices).
+
+The new knowledge/idea presented in this work is limited. The authors
+identified security risk as one of the limitations of the original shared
+input reference space approach. Embeddings are also prone to security
+vulnerabilities such as inversion attacks (see the related work in the
+References section below). Given this is a theory-only work, this limitation
+should have been addressed. The presented solution operates under the
+assumption class-labels are known a priori - further limiting its
+application in practice.
+
+The evaluation is not convincing. The standard FL solutions, especially,
+FedAvg [7] can achieve over 80% accuracy for CIFAR-10 (IID). The message
+volume / energy consumption arguments are weak. The proposed technique
+communicates training data, whereas traditional FL systems for image
+classification communicate parameters in CNNs - often transmitting orders of
+magnitude less data per round. In practice, there is a significantly higher
+chance of failure when communication consumes a significant amount of
+bandwidth. Furthermore, the paper ignored significant energy consumption by
+the transformer model running on one or more GPU/TPU server machines.
+
+The issues identified above should be addressed in the major revision.
+
+References
+[1] Fredrikson, Jha, Ristenpart. Model inversion attacks that exploit
+    confidence information and basic countermeasures. ACM CCS 2015.
+[2] Shokri, Stronati, Song, Shmatikov. Membership inference attacks against
+    machine learning models. IEEE S&P 2017.
+[3] Song, Raghunathan. Information leakage in embedding models. ACM CCS 2020.
+[4] Hayet, Yao, Luo. Invernet: An inversion attack framework to infer
+    fine-tuning datasets through word embeddings. Findings of EMNLP 2022.
+[5] Li, Xu, Song. Sentence embedding leaks more information than you expect:
+    Generative embedding inversion attack to recover the whole sentence.
+    Findings of ACL 2023.
+[6] Sun, Wu, Sha, Luo, Yi, Zhang, Li, Chen. Black-Box Embedding Inversion
+    Attack on Vector Databases. KDD '26, pp. 4486-4497.
+    https://doi.org/10.1145/3770855.3817917
+[7] McMahan et al. Communication-Efficient Learning of Deep Networks from
+    Decentralized Data. AISTATS 2017.
