@@ -1,0 +1,813 @@
+\documentclass[conference]{IEEEtran}
+\usepackage{amsmath}
+\usepackage{graphicx}
+\usepackage{subcaption}
+\usepackage{multirow}
+\usepackage{booktabs}
+\usepackage[colorlinks=true, urlcolor=blue, linkcolor=black, citecolor=black]{hyperref}
+\newcommand{\ms}[2]{#1{\scriptsize$\,\pm\,$#2}}
+\begin{document}
+
+\title{Predicting Forest Tree Types from Terrain Features Using PCA and Machine Learning}
+\author{\IEEEauthorblockN{Seyed Kawa Atapour, Student ID: 40327791}
+\IEEEauthorblockA{\href{https://colab.research.google.com/drive/1Pl4-gi_vi2WHo9_EaUsYKjwssrnm5WUy?usp=sharing}{Colab Notebook}}}
+\maketitle
+
+\begin{abstract}
+Can we tell which trees grow on a patch of land using only map data? We study this question with the Forest Covertype dataset, using a stratified one tenth subset with 58,101 samples, 14 terrain features and seven strongly imbalanced tree types. We first apply principal component analysis (PCA) to the standardized training data. Ten principal components are needed to keep 95.8\% of the variance, because the features are only weakly correlated. We then tune 16 classifiers, including two ensembles built for imbalanced data, with grid search and stratified 5-fold cross-validation on both the original features and the PCA features. Since the rare classes matter as much as the common ones, all models are trained with class balancing and compared by balanced accuracy. Gradient Boosting on the original features performs best, with a cross-validation balanced accuracy of 79.7\% and a test balanced accuracy of 80.9\%. Every model loses performance on the PCA features, which shows that the directions of largest variance are not the ones that separate the tree types. SHAP values show that elevation drives most predictions, in line with where these trees are known to grow.
+\end{abstract}
+
+\begin{IEEEkeywords}
+Principal component analysis, classification, class imbalance, cross-validation, gradient boosting, SHAP, forest cover type.
+\end{IEEEkeywords}
+
+%#####################################################################
+\section{Introduction}\label{sec:intro}
+
+Forest managers need to know which trees grow in each area to plan
+conservation, fire control and land use. Field surveys give this
+information, but they are slow and costly, especially in remote wilderness
+areas. A cheaper option is to predict the tree type from cartographic
+variables such as elevation, slope and distance to water, which are easy to
+obtain from maps. The Forest Covertype dataset~\cite{covtype,blackard1999}
+was collected for this purpose. It describes $30\times30$~m patches of land
+in four wilderness areas of the Roosevelt National Forest in Colorado, and
+each patch is labeled with one of seven tree types.
+
+Two things make this task harder than it first looks. The first is class
+imbalance. Lodgepole Pine and Spruce/Fir cover about 85\% of the patches,
+while Cottonwood/Willow covers less than 0.5\%. A model that ignores the
+rare trees can still reach a high accuracy, so accuracy alone says little
+about how useful the model is~\cite{he2009}. The second is that the
+features have very different scales and some of them are correlated, which
+raises the question of whether a smaller set of combined features, as
+given by PCA, is enough to predict the tree type.
+
+In this project, we build one workflow that takes both issues into account.
+\begin{itemize}
+    \item We inspect the data to see which features separate the tree types
+    and how strong the imbalance is.
+    \item We apply PCA to the standardized training data and study the
+    explained variance, the loadings and the biplot.
+    \item We tune 16 classifiers on both the original features and the PCA
+    features. All of them handle the imbalance, either through class
+    weights or through balanced sampling, and all are compared by balanced
+    accuracy.
+    \item We test the best model once on unseen data and study its errors
+    with ROC and precision-recall curves, statistical tests and SHAP values.
+\end{itemize}
+
+The main message of this report is that, on imbalanced data, the way we
+measure and train a model matters as much as the model itself, and that
+reducing the data with PCA does not help when the most useful feature is
+not the one with the largest variance.
+
+The rest of this report is organized as follows.
+Section~\ref{sec:dataset} describes, inspects and splits the dataset.
+Section~\ref{sec:method} explains the methods. Section~\ref{sec:pca}
+presents the PCA results and Section~\ref{sec:class} the classification
+results. Section~\ref{sec:eval} evaluates the final model in more detail,
+and Section~\ref{sec:conc} concludes the report.
+
+%#####################################################################
+\section{Dataset}\label{sec:dataset}
+
+\subsection{Dataset Description}
+
+The full dataset contains 581,012 patches. Each patch is covered by one of
+seven tree types, Spruce/Fir, Lodgepole Pine, Ponderosa Pine,
+Cottonwood/Willow, Aspen, Douglas-fir or Krummholz (Fig.~\ref{fig:trees}).
+To keep the training time manageable, we use one tenth of the data (58,101
+patches). These patches are drawn at random within each class, so every
+class keeps its original share.
+
+Each patch is described by the 14 features in Table~\ref{tab:features}.
+Features 1--10 describe the land itself, namely its height, steepness and
+direction, its distance to water, roads and past wildfires, and the
+sunlight it receives during the day. Features 11--14 are binary and show
+which of the four wilderness areas the patch belongs to. The original data
+also includes 40 soil-type columns, which we leave out to keep the feature
+set small and easy to interpret.
+
+All features are numerical and there are no missing values. The features,
+however, are on very different scales. The distance to roads reaches about
+7,000~m, the slope only 66 degrees, and the hillshade values lie between 0
+and 255. The patches lie between 1,859~m and 3,858~m above sea level.
+
+\begin{figure}[htbp]
+\centering
+\captionsetup[subfigure]{justification=centering,font=scriptsize}
+\begin{subfigure}[t]{0.24\linewidth}\includegraphics[width=\linewidth,height=2.2cm]{Figures/Intro/spruce_fir.jpg}\caption{Spruce/Fir}\end{subfigure}\hfill
+\begin{subfigure}[t]{0.24\linewidth}\includegraphics[width=\linewidth,height=2.2cm]{Figures/Intro/lodgepole.jpg}\caption{Lodgepole Pine}\end{subfigure}\hfill
+\begin{subfigure}[t]{0.24\linewidth}\includegraphics[width=\linewidth,height=2.2cm]{Figures/Intro/ponderosa.jpg}\caption{Ponderosa Pine}\end{subfigure}\hfill
+\begin{subfigure}[t]{0.24\linewidth}\includegraphics[width=\linewidth,height=2.2cm]{Figures/Intro/cottonwood.jpg}\caption{Cottonwood/ Willow}\end{subfigure}
+\medskip
+\begin{subfigure}[t]{0.24\linewidth}\includegraphics[width=\linewidth,height=2.2cm]{Figures/Intro/aspen.jpg}\caption{Aspen}\end{subfigure}\hspace{0.01\linewidth}
+\begin{subfigure}[t]{0.24\linewidth}\includegraphics[width=\linewidth,height=2.2cm]{Figures/Intro/douglas_fir.jpg}\caption{Douglas-fir}\end{subfigure}\hspace{0.01\linewidth}
+\begin{subfigure}[t]{0.24\linewidth}\includegraphics[width=\linewidth,height=2.2cm]{Figures/Intro/krummholz.jpg}\caption{Krummholz}\end{subfigure}
+\caption{Example photos of the seven tree types, shown only to give a sense
+of how the trees differ. The dataset itself has no images. Photos are from
+Wikimedia Commons.}
+\label{fig:trees}
+\end{figure}
+
+\begin{table}[htbp]
+\centering
+\caption{Features of the dataset}
+\label{tab:features}
+\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}cll@{}}
+\toprule
+\textbf{\#} & \textbf{Feature} & \textbf{Meaning} \\
+\midrule
+1  & Elevation & Height above sea level (m) \\
+2  & Aspect & Direction the slope faces (deg) \\
+3  & Slope & Steepness (deg) \\
+\cmidrule(l){1-3}
+4  & H. Dist. to Hydrology & Horizontal distance to water (m) \\
+5  & V. Dist. to Hydrology & Vertical distance to water (m) \\
+6  & H. Dist. to Roadways & Distance to nearest road (m) \\
+7  & H. Dist. to Fire Points & Distance to past wildfires (m) \\
+\cmidrule(l){1-3}
+8  & Hillshade 9am & Sunlight at 9 am (0--255) \\
+9  & Hillshade Noon & Sunlight at noon (0--255) \\
+10 & Hillshade 3pm & Sunlight at 3 pm (0--255) \\
+\cmidrule(l){1-3}
+11--14 & Wilderness Area 1--4 & Location of the patch (0 or 1) \\
+\bottomrule
+\end{tabular*}
+\end{table}
+
+\subsection{Data Inspection}
+
+\textit{Class Balance.} Fig.~\ref{fig:classes} shows how strong the
+imbalance is. Lodgepole Pine and Spruce/Fir together make up about 85\% of
+the patches, while Aspen (949 patches, 1.6\%) and Cottonwood/Willow (275
+patches, 0.5\%) are very rare. This single fact shapes most choices in the
+rest of the report, from how we split the data to how we train and compare
+the models.
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\linewidth]{Figures/Inspection/class_counts.png}
+\caption{Share of each tree type in the dataset.}
+\label{fig:classes}
+\end{figure}
+
+\textit{Feature Distribution.} Fig.~\ref{fig:box} shows the ten numerical
+features after standardization, so that they can be compared on one axis.
+The distances to water, roads and fire points are skewed to the right. Most
+patches are close to these places, and a few are very far away. The
+vertical distance to water has the most extreme values, up to eight
+standard deviations above the mean. The hillshade at 9~am and at noon are
+skewed to the left, with a few patches that receive much less sunlight than
+the rest. Aspect has no outliers because it is an angle between 0 and 360
+degrees. These differences in scale and shape show that the features must
+be standardized before PCA and before training scale-sensitive models such
+as KNN and SVM.
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\linewidth]{Figures/Inspection/box_plot.png}
+\caption{Box plots of the standardized numerical features. The dots show a
+random sample of the data.}
+\label{fig:box}
+\end{figure}
+
+\textit{Class Separation.} Fig.~\ref{fig:pair} shows five features for 250
+patches of each class. We use a balanced sample so that the small classes
+remain visible. Elevation separates the classes best. Its distributions on
+the diagonal (top left) follow a clear order from low to high, starting with
+Cottonwood/Willow, then Ponderosa Pine and Douglas-fir, Aspen, Lodgepole
+Pine and Spruce/Fir, and ending with Krummholz. This agrees with where these
+trees are known to grow. Still, some classes overlap. Ponderosa Pine and
+Douglas-fir grow at almost the same height, and so do Lodgepole Pine and
+Spruce/Fir. For the other features, the distributions of all classes
+largely overlap, so no single feature can separate the classes alone.
+Combining features helps. In the Elevation--H. Dist. to Roadways plot,
+Krummholz and Spruce/Fir form a group that is both high and far from roads.
+The figure also shows a non-linear pattern between slope and hillshade at
+9~am. Flat patches all receive similar sunlight, while steep patches can be
+either bright or dark.
+
+\begin{figure*}[htbp]
+\centering
+\includegraphics[width=0.85\linewidth]{Figures/Inspection/pair_plot.png}
+\caption{Pairwise relationships of five features for a balanced sample of
+250 patches per class. The diagonal shows the distribution of each feature
+per class.}
+\label{fig:pair}
+\end{figure*}
+
+\textit{Feature Correlation.} The correlation matrix in Fig.~\ref{fig:corr}
+shows that most features are only weakly related. The strongest
+correlations involve sunlight. Hillshade at 9~am and at 3~pm are negatively
+correlated ($-0.78$), since a slope that receives morning sun is usually in
+shade in the afternoon, while hillshade at noon and at 3~pm are positively
+related (0.60). Aspect is linked to sunlight at 3~pm (0.65) and at 9~am
+($-0.58$), and the horizontal and vertical distances to water are related
+(0.61). Elevation, the most useful feature, is only weakly related to the
+others (at most 0.36, with the distance to roads). Because only a few
+features are strongly correlated, we do not expect PCA to compress the data
+into very few components.
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\linewidth]{Figures/Inspection/corr.png}
+\caption{Correlation matrix of the numerical features (numbered as in
+Table~\ref{tab:features}).}
+\label{fig:corr}
+\end{figure}
+
+\subsection{Data Splitting}\label{sec:split}
+
+We split the data into a training set and a test set before any
+preprocessing. 70\% of the patches (40,670) are used for training and 30\%
+(17,431) are kept for testing. The test patches are never seen during
+training and are used only once, to measure the final performance. For the
+same reason, the standardization and PCA are learned from the training set
+only and then applied to the test set. The split is stratified, so each
+class keeps the same share in both sets as in the full data. With a plain
+random split, the rare classes could end up with too few patches in one of
+the sets. With stratification, even Cottonwood/Willow has 192 training
+patches and 83 test patches.
+
+%#####################################################################
+\section{Methodology}\label{sec:method}
+
+\subsection{Principal Component Analysis}
+
+PCA replaces the original features with a smaller set of new,
+uncorrelated features, called principal components (PCs), that keep as much
+of the variance as possible~\cite{jolliffe2016}. Since PCA is driven by
+variance, a feature measured in meters would dominate one measured in
+degrees. We therefore first standardize each feature $j$ with the mean
+$\mu_j$ and standard deviation $\sigma_j$ of the training set,
+\begin{equation}
+z_{ij} = \frac{x_{ij}-\mu_j}{\sigma_j}.
+\end{equation}
+Let $\mathbf{Z}$ be the $n\times p$ standardized training matrix, with
+$n=40{,}670$ and $p=14$. The PCs are the eigenvectors of its covariance
+matrix
+\begin{equation}
+\mathbf{S} = \frac{1}{n-1}\mathbf{Z}^{\top}\mathbf{Z}
+= \mathbf{A}\boldsymbol{\Lambda}\mathbf{A}^{\top},
+\end{equation}
+where the columns of $\mathbf{A}=[\mathbf{a}_1,\dots,\mathbf{a}_p]$ hold the
+loadings of each PC, and
+$\boldsymbol{\Lambda}=\mathrm{diag}(\lambda_1,\dots,\lambda_p)$ holds the
+eigenvalues in decreasing order. The data in the space of the first $k$ PCs
+is
+\begin{equation}
+\mathbf{Y}_k = \mathbf{Z}\mathbf{A}_k,
+\end{equation}
+where $\mathbf{A}_k$ contains the first $k$ columns of $\mathbf{A}$. Each
+eigenvalue $\lambda_j$ is the variance of PC~$j$, so the share of the
+variance kept by the first $k$ PCs is
+\begin{equation}
+r_k = \frac{\sum_{j=1}^{k}\lambda_j}{\sum_{j=1}^{p}\lambda_j}.
+\label{eq:rk}
+\end{equation}
+We keep the smallest $k$ with $r_k \geq 0.95$. The test set is
+standardized and projected with the same $\mu_j$, $\sigma_j$ and
+$\mathbf{A}_k$, so it has no influence on the PCA.
+
+\subsection{Classifiers and Class Imbalance}
+
+We compare 15 classifiers of increasing flexibility, plus a baseline that
+always predicts the most common class (Table~\ref{tab:models}). This range
+lets us see how complex a model this task really needs. The
+\emph{linear} models (Logistic Regression, Ridge, SGD, a linear SVM and
+LDA) separate the classes with straight boundaries. The
+\emph{probabilistic} models describe each class with a Gaussian
+distribution. Naive Bayes assumes the features are independent, while QDA
+gives each class its own covariance, which leads to curved boundaries. KNN
+is \emph{distance-based} and gives a patch the most common class among its
+$k$ nearest training patches. A \emph{decision tree} splits the feature
+space with simple threshold rules. The \emph{ensembles} combine many trees.
+Random Forest~\cite{breiman2001} and Extra Trees~\cite{geurts2006} average
+trees grown on random parts of the data, and Extra Trees also picks the
+split thresholds at random. AdaBoost~\cite{freund1997} and Gradient
+Boosting~\cite{friedman2001} instead add trees one by one, each one
+correcting the errors of the previous ones. In Gradient Boosting, the model
+after $m$ steps is
+\begin{equation}
+F_m(\mathbf{x}) = F_{m-1}(\mathbf{x}) + \eta\, h_m(\mathbf{x}),
+\end{equation}
+where $h_m$ is a small tree fitted to the negative gradient of the loss of
+the current model and $\eta$ is the learning rate. A small $\eta$ makes each
+step more careful, which usually generalizes better but needs more trees.
+We use the histogram-based version, which bins the features and trains fast
+on large data~\cite{ke2017}. An RBF kernel SVM was left out because its
+training cost grows at least quadratically with the number of samples,
+which makes the repeated training needed for tuning too slow.
+
+\textit{Handling the Imbalance.} Left alone, most models would favor
+Lodgepole Pine and Spruce/Fir, because errors on them dominate the training
+loss. We counter this in two ways~\cite{he2009}. The first is to weight the
+loss, so that each class contributes equally,
+\begin{equation}
+\mathcal{L} = \frac{1}{N}\sum_{i=1}^{N} w_{y_i}\,\ell\big(y_i, f(\mathbf{x}_i)\big),
+\qquad w_c = \frac{N}{K N_c},
+\label{eq:weights}
+\end{equation}
+where $N$ is the number of training patches, $N_c$ the number in class $c$
+and $K=7$ the number of classes. With these weights, one Cottonwood/Willow
+patch counts about 100 times more than one Lodgepole Pine patch. Naive
+Bayes, LDA and QDA achieve the same effect with equal class priors. The
+second way is to change the data instead of the loss. Balanced Random
+Forest~\cite{chen2004} and Balanced Bagging train each tree on a random
+sample that contains the same number of patches from every class. Only KNN
+has no such option. All models come from scikit-learn~\cite{pedregosa2011}
+and imbalanced-learn~\cite{lemaitre2017}.
+
+\begin{table*}[!t]
+\centering
+\caption{Classifiers, class-imbalance handling, searched hyperparameter
+values, and the best configuration found by 5-fold cross-validation on each
+feature set.}
+\label{tab:models}
+\small
+\begin{tabular*}{\textwidth}{@{\extracolsep{\fill}}llllll@{}}
+\toprule
+\textbf{Type} & \textbf{Model} & \textbf{Imbalance} & \textbf{Searched values} & \textbf{Best (Original)} & \textbf{Best (PCA)} \\
+\midrule
+Baseline & Dummy (majority) & none & -- & -- & -- \\
+\cmidrule(l){1-6}
+\multirow{5}{*}{Linear}
+  & Logistic Reg. & class weights & $C \in \{0.1, 1, 10\}$ & $C = 1$ & $C = 10$ \\
+  & Ridge & class weights & $\alpha \in \{0.1, 1, 10\}$ & $\alpha = 0.1$ & $\alpha = 10$ \\
+  & SGD (log loss) & class weights & $\alpha \in \{10^{-5}, 10^{-4}, 10^{-3}\}$ & $\alpha = 10^{-3}$ & $\alpha = 10^{-4}$ \\
+  & Linear SVM & class weights & $C \in \{0.1, 1, 10\}$ & $C = 10$ & $C = 1$ \\
+  & LDA & equal priors & SVD, or LSQR with shrinkage $\in \{\text{none}, \text{auto}\}$ & LSQR, none & LSQR, auto \\
+\cmidrule(l){1-6}
+\multirow{2}{*}{Probabilistic}
+  & Naive Bayes & equal priors & var.\ smoothing $\in \{10^{-9}, 10^{-6}, 10^{-3}\}$ & $10^{-3}$ & $10^{-9}$ \\
+  & QDA & equal priors & regularization $\in \{0.01, 0.1, 0.5\}$ & $0.01$ & $0.01$ \\
+\cmidrule(l){1-6}
+Distance & KNN & none & $k \in \{1, 5, 11\}$, uniform or distance weights & $k = 1$, uniform & $k = 1$, uniform \\
+\cmidrule(l){1-6}
+Tree & Decision Tree & class weights & depth $\in \{10, 20, \text{none}\}$, min.\ leaf $\in \{1, 5\}$ & depth 10, leaf 1 & depth 20, leaf 5 \\
+\cmidrule(l){1-6}
+\multirow{4}{*}{Ensemble}
+  & Random Forest & class weights & 200 trees, depth $\in \{20, \text{none}\}$ & depth 20 & depth 20 \\
+  & Extra Trees & class weights & 200 trees, depth $\in \{20, \text{none}\}$ & depth 20 & depth 20 \\
+  & AdaBoost & class weights & 200 trees of depth 3, $\eta \in \{0.1, 0.5, 1\}$ & $\eta = 0.5$ & $\eta = 1$ \\
+  & Grad.\ Boosting & class weights & 300 iterations, $\eta \in \{0.05, 0.1, 0.3\}$ & $\eta = 0.05$ & $\eta = 0.05$ \\
+\cmidrule(l){1-6}
+\multirow{2}{*}{\shortstack[l]{Imbalance\\ensemble}}
+  & Balanced RF & balanced samples & 200 trees, depth $\in \{20, \text{none}\}$ & no limit & depth 20 \\
+  & Balanced Bagging & balanced samples & 50 trees, depth $\in \{20, \text{none}\}$ & depth 20 & no limit \\
+\bottomrule
+\end{tabular*}
+\end{table*}
+
+\subsection{Evaluation Metrics}
+
+All metrics come from the confusion matrix. For each class $c$, we count
+the true positives $TP_c$, false positives $FP_c$ and false negatives
+$FN_c$ by treating $c$ as positive and all other classes as negative. The
+recall $R_c = TP_c/(TP_c+FN_c)$ is the share of class $c$ that the model
+finds, and the precision $P_c = TP_c/(TP_c+FP_c)$ is the share of the
+predictions for $c$ that are correct.
+
+Accuracy counts every patch equally, so on this data it mostly reflects the
+two large classes. Our main metric is therefore the balanced
+accuracy~\cite{brodersen2010}, the mean recall over all classes,
+\begin{equation}
+\text{BA} = \frac{1}{K}\sum_{c=1}^{K} R_c .
+\label{eq:ba}
+\end{equation}
+It gives every tree type the same say, whatever its size. A model that
+always predicts Lodgepole Pine gets 48.8\% accuracy but only $1/7=14.3\%$
+balanced accuracy. Since balanced accuracy ignores false alarms, we also
+report the macro $F_1$ score, which balances precision and recall,
+\begin{equation}
+F_1 = \frac{1}{K}\sum_{c=1}^{K}\frac{2P_cR_c}{P_c+R_c}.
+\end{equation}
+Cohen's Kappa and the Matthews Correlation Coefficient (MCC) measure the
+agreement between the true and the predicted labels after removing what is
+expected by chance, so they stay near zero for the baseline and are robust
+to imbalance~\cite{chicco2020}. For the predicted probabilities, we report
+the area under the ROC curve (AUC), computed for each class against the
+rest and averaged, together with the cross-entropy and hinge losses. Since
+the ROC curve can look too optimistic for rare classes, we also show
+precision-recall curves~\cite{saito2015}. Specificity, negative predictive
+value (NPV) and run time complete the list. The false positive and false
+negative rates are not reported separately, since they equal one minus the
+specificity and one minus the recall.
+
+\subsection{Model Selection with Cross-Validation}
+
+To choose the hyperparameters without touching the test set, we use
+stratified 5-fold cross-validation (CV) on the training set~\cite{kohavi1995}.
+The training set is split into five folds with the same class shares. Each
+configuration $\theta$ is trained on four folds and evaluated on the fifth,
+and this is repeated so that every fold is used once for evaluation. The CV
+score of $\theta$ is the mean balanced accuracy over the five folds,
+\begin{equation}
+\overline{\text{BA}}(\theta) = \frac{1}{5}\sum_{f=1}^{5}\text{BA}_f(\theta),
+\end{equation}
+and the best configuration of each model is the one with the highest
+score. All models use the same folds, so their results can be compared fold
+by fold. The best configuration is then retrained on the whole training
+set. Among all models, the one with the highest CV score is chosen as the
+final model and evaluated once on the test set. This is done separately on
+the original features and on the PCs.
+
+To check whether the best model is really better than the runner-up, we
+compare their fold scores with a paired $t$-test,
+\begin{equation}
+t = \frac{\bar{d}}{s_d/\sqrt{5}},
+\end{equation}
+where $\bar{d}$ and $s_d$ are the mean and standard deviation of the five
+fold differences. Since the training folds overlap, this test is only
+approximate~\cite{dietterich1998}. A one-way ANOVA tests whether all models
+perform the same, and 95\% confidence intervals are computed from the
+$t$-distribution with four degrees of freedom.
+
+%#####################################################################
+\section{PCA Results}\label{sec:pca}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\linewidth]{Figures/PCA/scree.png}
+\caption{Variance explained by each PC (bars) and cumulative variance (line).
+The dashed line marks 95\%.}
+\label{fig:scree}
+\end{figure}
+
+\textit{Explained Variance.} Fig.~\ref{fig:scree} shows that the variance is
+spread over many components. PC1 explains only 20.9\% of the variance, PC2
+18.6\%, PC3 13.8\% and PC4 11.3\%. The first two PCs keep about 40\% of the
+variance and the first four about 65\%. Following \eqref{eq:rk}, ten PCs
+are needed to pass 95\% (95.8\%), which reduces the data from 14 to 10
+dimensions. This matches the weak correlations in Fig.~\ref{fig:corr}.
+Since most features carry their own information, they cannot be compressed
+into a few components. The last two PCs explain almost no variance. PC14 is
+exactly zero because the four wilderness columns always add up to one, so
+any one of them is fully determined by the other three. PC13 is close to
+zero (0.02\%) because the hillshade values depend largely on the aspect and
+slope of the land.
+
+\textit{Interpretation of the Components.} Table~\ref{tab:loadings} gives
+the loadings of the first four PCs. Large positive or negative values show
+which features shape each component.
+\begin{itemize}
+    \item \textit{PC1, location and morning sun.} Wilderness Area~1, sunlight
+    at 9~am and the distances to roads and fire points have large positive
+    weights. Slope, Wilderness Areas~3 and~4, aspect and sunlight at 3~pm
+    have negative weights. PC1 therefore separates gentle, east-facing
+    patches in Area~1 from steeper patches in Areas~3 and~4.
+    \item \textit{PC2, afternoon sun.} Sunlight at 3~pm and at noon and
+    aspect have the largest positive weights, while sunlight at 9~am and
+    slope are negative. PC2 mostly describes whether a patch receives its
+    light in the morning or in the afternoon.
+    \item \textit{PC3, water and elevation.} The horizontal and vertical
+    distances to water, elevation and Wilderness Area~3 all have large
+    positive weights. PC3 separates high patches far from water from low
+    patches close to water.
+    \item \textit{PC4, water and slope.} The distances to water, slope and
+    Area~1 are positive, and Area~3 and sunlight at noon and 9~am are
+    negative. PC4 is a mix with no single dominant feature.
+\end{itemize}
+
+\begin{table}[htbp]
+\centering
+\caption{Loadings of the first four PCs. Values with a magnitude of at least
+0.30 are shown in bold.}
+\label{tab:loadings}
+\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}clrrrr@{}}
+\toprule
+\textbf{\#} & \textbf{Feature} & \textbf{PC1} & \textbf{PC2} & \textbf{PC3} & \textbf{PC4} \\
+\midrule
+1  & Elevation               &  0.23 &  0.29 & \textbf{0.40} &  0.01 \\
+2  & Aspect                  & -0.26 & \textbf{0.40} & -0.19 &  0.07 \\
+3  & Slope                   & \textbf{-0.30} & -0.24 &  0.02 & \textbf{0.34} \\
+4  & H. Dist. to Hydrology   & -0.04 &  0.15 & \textbf{0.46} & \textbf{0.37} \\
+5  & V. Dist. to Hydrology   & -0.19 &  0.05 & \textbf{0.37} & \textbf{0.48} \\
+6  & H. Dist. to Roadways    & \textbf{0.31} &  0.24 & -0.04 &  0.24 \\
+7  & H. Dist. to Fire Points & \textbf{0.32} &  0.09 & -0.03 &  0.22 \\
+8  & Hillshade 9am           & \textbf{0.37} & -0.29 &  0.21 & -0.25 \\
+9  & Hillshade Noon          &  0.07 & \textbf{0.46} & -0.06 & -0.29 \\
+10 & Hillshade 3pm           & -0.22 & \textbf{0.52} & -0.21 &  0.00 \\
+11 & Wilderness Area 1       & \textbf{0.44} &  0.04 & -0.28 & \textbf{0.31} \\
+12 & Wilderness Area 2       & -0.02 &  0.06 &  0.11 & -0.07 \\
+13 & Wilderness Area 3       & -0.30 &  0.04 & \textbf{0.40} & \textbf{-0.36} \\
+14 & Wilderness Area 4       & -0.28 & -0.21 & \textbf{-0.34} &  0.17 \\
+\bottomrule
+\end{tabular*}
+\end{table}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\linewidth]{Figures/PCA/biplots.png}
+\caption{Biplot of PC1 and PC2 for up to 250 training patches of each class.
+Arrows show how each feature contributes to the two PCs, and arrow numbers
+refer to the features in Table~\ref{tab:features}.}
+\label{fig:biplots}
+\end{figure}
+
+\textit{Class Separation.} Fig.~\ref{fig:biplots} shows the training patches
+on the plane of the first two PCs. The classes form two broad groups along
+PC1. Douglas-fir, Ponderosa Pine and Cottonwood/Willow lie on the negative
+side, in the direction of Wilderness Areas~3 and~4 and slope (arrows 13, 14
+and 3). Lodgepole Pine, Spruce/Fir and Krummholz lie on the positive side,
+in the direction of Wilderness Area~1, elevation and the distances to roads
+and fire points (arrows 11, 1, 6 and 7). Cottonwood/Willow and Aspen reach
+the lowest values of PC2, which means they grow on patches with less
+afternoon sunlight. Within each group, however, the classes overlap
+strongly, so the first two PCs cannot separate all seven tree types.
+
+This shows a known limitation of PCA. It looks for the directions of
+largest variance, not for the directions that best separate the classes,
+since it never sees the labels. Elevation, the most informative feature, is
+not captured by one PC but is spread over PC1, PC2 and PC3 (loadings 0.23,
+0.29 and 0.40). We therefore expect the classifiers to lose some accuracy
+on the PCs, which the next section confirms.
+
+%#####################################################################
+\section{Classification Results}\label{sec:class}
+
+\textit{Cross-Validation Results.} Table~\ref{tab:cv} gives the CV results
+of the best configuration of each model. Gradient Boosting reaches the
+highest balanced accuracy on both feature sets, with 79.7\% on the original
+features and 72.9\% on the PCs. Random Forest and Extra Trees reach the
+highest accuracy (84.8\% and 83.4\%) and the best AUC, but their balanced
+accuracy is about 10 points lower. They classify the two large classes very
+well and miss more patches of the rare ones. Had we selected models by
+accuracy, Random Forest would have won, and the rare tree types would have
+paid the price. The two balanced ensembles show the opposite pattern.
+Balanced Random Forest is second in balanced accuracy (77.6\%), but its
+precision is only 51.0\%, because it often assigns a rare class to patches
+of a large class. The linear models, Naive Bayes and QDA stay below 67\%
+balanced accuracy, which shows that the tree types are not separated by
+simple boundaries. The baseline reaches 48.8\% accuracy but only 14.3\%
+balanced accuracy and a Kappa and MCC of zero, which confirms that accuracy
+alone is misleading on this data.
+
+\textit{Original Features versus PCs.} Almost every model performs worse on
+the 10 PCs than on the original features, and only the linear SVM and SGD
+stay at the same level. The balanced accuracy of Gradient Boosting drops by
+6.8 points, and AdaBoost loses the most (18 points). This agrees with the
+PCA analysis. The 4.2\% of the variance that PCA drops is not just noise,
+and tree-based models work best when a single feature such as elevation
+can be split directly, rather than mixed with other features in several
+components.
+
+\begin{table*}[!t]
+\centering
+\caption{5-fold cross-validation results (mean $\pm$ standard deviation) of
+the best configuration of each model, on the original features and on the
+first 10 PCs. Accuracy, balanced accuracy, precision, specificity, NPV,
+$F_1$ and AUC are in percent. Kappa, MCC, cross-entropy (CE) and hinge loss
+are raw values. Models are sorted by balanced accuracy. The best mean in each
+column of each block is in bold, without counting the baseline. Time is
+training plus prediction per fold, and -- means the model does not provide
+the score.}
+\label{tab:cv}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{@{}lcccccccccccc@{}}
+\toprule
+\textbf{Model} & \textbf{Acc.} & \textbf{Bal.\ Acc.} & \textbf{Prec.} & \textbf{Spec.} & \textbf{NPV} & $\mathbf{F_1}$ & \textbf{Kappa} & \textbf{MCC} & \textbf{AUC} & \textbf{CE} & \textbf{Hinge} & \textbf{Time (s)} \\
+\midrule
+\multicolumn{13}{@{}l}{\textit{Original features (14)}} \\
+Grad.\ Boosting  & \ms{74.4}{1.3} & \textbf{\ms{79.7}{1.2}} & \ms{63.2}{1.4} & \ms{94.7}{0.2} & \ms{94.2}{0.3} & \ms{68.4}{1.3} & \ms{.611}{.017} & \ms{.617}{.016} & \ms{96.1}{0.3} & \ms{.584}{.031} & \textbf{\ms{.620}{.031}} & \ms{11.33}{2.54} \\
+Balanced RF      & \ms{64.3}{0.5} & \ms{77.6}{0.6} & \ms{51.0}{0.6} & \ms{93.2}{0.1} & \ms{92.4}{0.1} & \ms{56.2}{0.6} & \ms{.487}{.007} & \ms{.501}{.007} & \ms{93.9}{0.1} & \ms{.896}{.004} & -- & \ms{5.54}{0.68} \\
+Balanced Bagging & \ms{61.2}{0.4} & \ms{75.5}{1.1} & \ms{49.1}{0.5} & \ms{92.6}{0.1} & \ms{91.9}{0.1} & \ms{53.8}{0.7} & \ms{.448}{.005} & \ms{.463}{.004} & \ms{93.4}{0.1} & \ms{.931}{.030} & -- & \ms{2.93}{0.04} \\
+Extra Trees      & \ms{83.4}{0.5} & \ms{75.0}{0.9} & \ms{76.3}{1.0} & \ms{96.2}{0.1} & \ms{96.1}{0.1} & \textbf{\ms{75.4}{0.7}} & \ms{.734}{.008} & \ms{.734}{.008} & \ms{97.5}{0.1} & \ms{.547}{.004} & -- & \ms{15.19}{1.10} \\
+Decision Tree    & \ms{64.9}{0.5} & \ms{71.8}{1.2} & \ms{51.8}{1.4} & \ms{93.1}{0.1} & \ms{92.4}{0.1} & \ms{56.1}{1.6} & \ms{.488}{.006} & \ms{.498}{.007} & \ms{88.7}{0.4} & \ms{1.459}{.037} & -- & \ms{0.89}{0.02} \\
+Random Forest    & \textbf{\ms{84.8}{0.5}} & \ms{69.1}{1.0} & \textbf{\ms{81.7}{1.9}} & \textbf{\ms{96.3}{0.1}} & \textbf{\ms{96.6}{0.1}} & \ms{73.8}{1.0} & \textbf{\ms{.752}{.008}} & \textbf{\ms{.753}{.008}} & \textbf{\ms{98.0}{0.1}} & \textbf{\ms{.433}{.006}} & -- & \ms{33.01}{0.33} \\
+KNN              & \ms{81.0}{0.7} & \ms{68.9}{1.1} & \ms{69.3}{2.2} & \ms{95.7}{0.2} & \ms{95.7}{0.2} & \ms{69.0}{1.5} & \ms{.694}{.011} & \ms{.694}{.011} & \ms{82.3}{0.6} & \ms{6.855}{.252} & -- & \ms{2.73}{0.10} \\
+Logistic Reg.    & \ms{54.6}{0.4} & \ms{66.8}{1.5} & \ms{43.8}{0.5} & \ms{91.6}{0.1} & \ms{90.9}{0.1} & \ms{45.6}{0.6} & \ms{.373}{.005} & \ms{.392}{.005} & \ms{91.3}{0.2} & \ms{1.020}{.007} & \ms{1.124}{.008} & \ms{6.11}{1.02} \\
+AdaBoost         & \ms{50.8}{2.9} & \ms{63.4}{1.1} & \ms{41.6}{1.2} & \ms{90.6}{0.4} & \ms{90.1}{0.4} & \ms{44.6}{1.6} & \ms{.320}{.028} & \ms{.336}{.026} & \ms{89.1}{0.7} & \ms{1.897}{.002} & \ms{1.003}{.009} & \ms{5.97}{1.98} \\
+QDA              & \ms{39.3}{0.5} & \ms{63.1}{0.9} & \ms{39.4}{0.2} & \ms{89.8}{0.1} & \ms{89.6}{0.1} & \ms{35.4}{0.3} & \ms{.248}{.003} & \ms{.293}{.003} & \ms{88.5}{0.2} & \ms{2.330}{.018} & \ms{2.796}{.034} & \ms{0.52}{0.01} \\
+LDA              & \ms{49.0}{0.3} & \ms{62.3}{1.2} & \ms{41.8}{0.5} & \ms{90.9}{0.1} & \ms{90.2}{0.1} & \ms{38.7}{0.7} & \ms{.317}{.005} & \ms{.341}{.005} & \ms{91.2}{0.3} & \ms{1.204}{.011} & \ms{1.396}{.013} & \ms{0.54}{0.02} \\
+Linear SVM       & \ms{64.0}{0.7} & \ms{56.1}{1.9} & \ms{45.4}{1.3} & \ms{92.5}{0.1} & \ms{92.1}{0.1} & \ms{48.5}{1.5} & \ms{.457}{.010} & \ms{.461}{.010} & -- & -- & \ms{.878}{.004} & \ms{2.65}{0.52} \\
+SGD              & \ms{64.2}{1.5} & \ms{55.0}{1.3} & \ms{46.4}{0.8} & \ms{92.5}{0.2} & \ms{92.1}{0.3} & \ms{48.2}{0.3} & \ms{.452}{.016} & \ms{.455}{.014} & \ms{91.1}{0.5} & \ms{.882}{.007} & \ms{.866}{.027} & \ms{3.12}{1.59} \\
+Ridge            & \ms{34.1}{0.3} & \ms{53.0}{0.9} & \ms{31.1}{0.6} & \ms{89.2}{0.1} & \ms{88.5}{0.0} & \ms{25.2}{0.3} & \ms{.191}{.003} & \ms{.222}{.003} & -- & -- & \ms{1.126}{.004} & \textbf{\ms{0.51}{0.01}} \\
+Naive Bayes      & \ms{28.4}{0.2} & \ms{52.2}{0.9} & \ms{33.8}{1.0} & \ms{88.3}{0.1} & \ms{88.3}{0.0} & \ms{23.2}{0.3} & \ms{.153}{.003} & \ms{.195}{.004} & \ms{83.6}{0.4} & \ms{3.748}{.013} & -- & \ms{0.74}{0.16} \\
+Baseline         & \ms{48.8}{0.0} & \ms{14.3}{0.0} & \ms{7.0}{0.0} & \ms{85.7}{0.0} & \ms{78.4}{0.0} & \ms{9.4}{0.0} & \ms{.000}{.000} & \ms{.000}{.000} & \ms{50.0}{0.0} & \ms{18.469}{.002} & -- & \ms{0.53}{0.10} \\
+\midrule
+\multicolumn{13}{@{}l}{\textit{PCA features (10 PCs)}} \\
+Grad.\ Boosting  & \ms{69.9}{1.6} & \textbf{\ms{72.9}{1.1}} & \ms{56.6}{1.9} & \ms{93.9}{0.2} & \ms{93.3}{0.3} & \ms{61.1}{1.6} & \ms{.550}{.019} & \ms{.557}{.018} & \ms{94.4}{0.5} & \ms{.713}{.037} & \textbf{\ms{.721}{.032}} & \ms{13.24}{2.02} \\
+Balanced RF      & \ms{57.4}{0.6} & \ms{71.7}{1.1} & \ms{45.5}{1.0} & \ms{92.1}{0.1} & \ms{91.3}{0.1} & \ms{49.2}{1.1} & \ms{.408}{.007} & \ms{.426}{.007} & \ms{91.9}{0.1} & \ms{1.054}{.007} & -- & \ms{6.66}{1.00} \\
+Extra Trees      & \ms{81.6}{0.7} & \ms{70.2}{1.2} & \ms{71.6}{1.4} & \textbf{\ms{95.8}{0.2}} & \ms{95.8}{0.2} & \textbf{\ms{70.6}{1.2}} & \textbf{\ms{.705}{.012}} & \textbf{\ms{.705}{.012}} & \ms{96.7}{0.2} & \ms{.608}{.006} & -- & \ms{16.39}{1.06} \\
+Balanced Bagging & \ms{55.4}{0.6} & \ms{69.7}{0.9} & \ms{43.9}{1.0} & \ms{91.7}{0.1} & \ms{91.0}{0.1} & \ms{47.4}{1.0} & \ms{.383}{.008} & \ms{.400}{.008} & \ms{91.2}{0.2} & \ms{1.101}{.016} & -- & \ms{4.23}{0.80} \\
+Logistic Reg.    & \ms{53.7}{0.4} & \ms{66.5}{1.7} & \ms{43.1}{0.6} & \ms{91.4}{0.1} & \ms{90.8}{0.1} & \ms{44.9}{0.7} & \ms{.361}{.006} & \ms{.380}{.006} & \ms{91.0}{0.2} & \ms{1.036}{.008} & \ms{1.145}{.008} & \ms{5.06}{0.63} \\
+KNN              & \ms{79.1}{0.5} & \ms{66.4}{0.8} & \ms{67.0}{1.6} & \ms{95.2}{0.1} & \ms{95.2}{0.1} & \ms{66.6}{1.0} & \ms{.664}{.007} & \ms{.664}{.007} & \ms{80.8}{0.4} & \ms{7.534}{.167} & -- & \ms{1.52}{0.17} \\
+Decision Tree    & \ms{67.4}{0.4} & \ms{62.7}{1.4} & \ms{49.1}{0.6} & \ms{93.1}{0.1} & \ms{92.7}{0.1} & \ms{53.9}{0.8} & \ms{.502}{.006} & \ms{.504}{.006} & \ms{81.9}{0.6} & \ms{5.018}{.087} & -- & \ms{1.88}{0.06} \\
+Random Forest    & \textbf{\ms{81.7}{0.4}} & \ms{62.4}{1.2} & \textbf{\ms{77.7}{1.1}} & \ms{95.6}{0.1} & \textbf{\ms{95.9}{0.1}} & \ms{67.6}{0.8} & \ms{.700}{.007} & \ms{.701}{.007} & \textbf{\ms{96.9}{0.2}} & \textbf{\ms{.513}{.006}} & -- & \ms{75.72}{1.50} \\
+QDA              & \ms{39.5}{0.8} & \ms{62.2}{1.0} & \ms{37.4}{0.3} & \ms{89.7}{0.1} & \ms{89.2}{0.1} & \ms{35.5}{0.5} & \ms{.243}{.007} & \ms{.278}{.007} & \ms{87.1}{0.3} & \ms{1.999}{.014} & \ms{2.348}{.024} & \textbf{\ms{0.50}{0.02}} \\
+Linear SVM       & \ms{58.6}{0.5} & \ms{56.4}{0.8} & \ms{42.5}{0.7} & \ms{91.7}{0.1} & \ms{91.2}{0.1} & \ms{45.9}{0.7} & \ms{.397}{.007} & \ms{.406}{.008} & -- & -- & \ms{.934}{.003} & \ms{1.27}{0.09} \\
+SGD              & \ms{59.3}{2.9} & \ms{55.6}{2.1} & \ms{41.6}{1.2} & \ms{91.6}{0.3} & \ms{91.2}{0.4} & \ms{43.8}{1.5} & \ms{.391}{.029} & \ms{.396}{.026} & \ms{89.7}{0.2} & \ms{.909}{.026} & \ms{1.218}{.105} & \ms{2.96}{0.86} \\
+LDA              & \ms{35.1}{0.3} & \ms{51.4}{0.6} & \ms{36.1}{1.1} & \ms{88.6}{0.1} & \ms{88.2}{0.1} & \ms{28.3}{0.6} & \ms{.173}{.003} & \ms{.195}{.004} & \ms{86.6}{0.5} & \ms{1.393}{.018} & \ms{1.592}{.024} & \ms{0.51}{0.07} \\
+Ridge            & \ms{26.7}{0.7} & \ms{48.2}{0.8} & \ms{28.3}{0.4} & \ms{88.0}{0.1} & \ms{87.6}{0.1} & \ms{21.3}{0.4} & \ms{.128}{.006} & \ms{.154}{.007} & -- & -- & \ms{1.157}{.005} & \ms{0.92}{0.10} \\
+Naive Bayes      & \ms{31.0}{0.3} & \ms{48.0}{0.5} & \ms{31.4}{0.5} & \ms{88.1}{0.0} & \ms{87.7}{0.0} & \ms{25.5}{0.4} & \ms{.141}{.002} & \ms{.164}{.003} & \ms{81.6}{0.7} & \ms{1.655}{.014} & -- & \ms{0.61}{0.14} \\
+AdaBoost         & \ms{45.4}{2.7} & \ms{45.3}{3.5} & \ms{31.4}{3.7} & \ms{88.5}{0.9} & \ms{88.5}{0.4} & \ms{33.0}{4.1} & \ms{.190}{.052} & \ms{.200}{.043} & \ms{82.6}{1.7} & \ms{1.915}{.003} & \ms{1.038}{.030} & \ms{7.48}{3.90} \\
+Baseline         & \ms{48.8}{0.0} & \ms{14.3}{0.0} & \ms{7.0}{0.0} & \ms{85.7}{0.0} & \ms{78.4}{0.0} & \ms{9.4}{0.0} & \ms{.000}{.000} & \ms{.000}{.000} & \ms{50.0}{0.0} & \ms{18.469}{.002} & -- & \ms{0.36}{0.07} \\
+\bottomrule
+\end{tabular}}
+\end{table*}
+
+\textit{Final Model.} Gradient Boosting with a learning rate of 0.05 on
+the original features has the highest CV balanced accuracy and is selected
+as the final model. The choice is based on the CV scores only, so the test
+set plays no part in it. The model, already retrained on all 40,670
+training patches, is then evaluated once on the 17,431 test patches.
+
+%#####################################################################
+\section{Model Evaluation}\label{sec:eval}
+
+\textit{Test Results.} On the test set, the final model reaches a balanced
+accuracy of 80.9\%, an accuracy of 76.5\%, an $F_1$ score of 71.4\% and an
+AUC of 96.6\%, with a Kappa of 0.640 and an MCC of 0.643. The balanced
+accuracy is close to its CV estimate ($79.7 \pm 1.2\%$), so the model does
+not overfit and the CV estimate was reliable.
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\linewidth]{Figures/Evaluation/confusion_matrix.png}
+\caption{Confusion matrix of the final Gradient Boosting model on the test
+set. Each row is normalized, so the diagonal shows the recall of each class.}
+\label{fig:cm}
+\end{figure}
+
+\textit{Per-Class Results.} Fig.~\ref{fig:cm} shows that every class is
+recognized well, with recall between 72\% and 93\%. Krummholz is the
+easiest class (93\%), since it grows higher than all other trees. Even the
+rarest class, Cottonwood/Willow, reaches 78\%. The errors follow the
+overlaps found in the data inspection. Lodgepole Pine and Spruce/Fir are
+often confused with each other (18\% and 16\%), and so are Douglas-fir and
+Ponderosa Pine (17\% and 11\%). These pairs grow at similar heights, so
+elevation cannot tell them apart. Cottonwood/Willow is also mistaken for
+Ponderosa Pine in 16\% of the cases. The class weights have a clear side
+effect on Aspen. Its recall is high (82\%), but its precision is only 31\%,
+because about 5\% of the many Lodgepole Pine patches are labeled as Aspen.
+In other words, the model gives up some precision on the rare classes to
+avoid missing them, which is exactly what the weights in
+\eqref{eq:weights} ask for.
+
+\begin{figure*}[htbp]
+\centering
+\includegraphics[width=\textwidth]{Figures/Evaluation/roc_pr.png}
+\caption{ROC curves (left) and precision-recall curves (right) of the final
+model on the test set, one class against the rest. The numbers in the
+legends are the AUC and the average precision (AP).}
+\label{fig:roc}
+\end{figure*}
+
+\textit{ROC and Precision-Recall Curves.} Fig.~\ref{fig:roc} shows how well
+the predicted probabilities rank each class above the others. The ROC
+curves of five classes are close to the top left corner, with an AUC between
+0.981 and 0.999. Lodgepole Pine (0.895) and Spruce/Fir (0.914) have the
+lowest AUC, since they are the two classes most often confused with each
+other. For the rare classes, however, the ROC curve looks better than it
+should, because the large number of true negatives keeps the false positive
+rate low. The precision-recall curves do not have this problem and give a
+more honest picture. Aspen now has by far the lowest average precision
+(0.607), followed by Douglas-fir (0.740), which agrees with their low
+precision in Fig.~\ref{fig:cm}. Krummholz remains the easiest class, with
+an average precision of 0.917.
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\linewidth]{Figures/Evaluation/cv_boxplot.png}
+\caption{Balanced accuracy of the best configuration of each model on the
+five CV folds (original features).}
+\label{fig:box_cv}
+\end{figure}
+
+\textit{Comparison with the Other Models.} Fig.~\ref{fig:box_cv} shows the
+balanced accuracy of every model on the five CV folds. Gradient Boosting
+has the highest mean (79.7\%), with a 95\% confidence interval from 78.0\%
+to 81.3\%. The interval of the runner-up, Balanced Random Forest (76.8\% to
+78.5\%), overlaps slightly with it. The paired $t$-test between the two
+gives $p = \text{XX}$.
+% If p < 0.05 use this sentence.
+% The difference is therefore significant at the 5\% level.
+% If p >= 0.05 use this sentence instead.
+% The difference is therefore not significant at the 5\% level, and both models are good choices for this task.
+The one-way ANOVA gives $p = \text{XX}$, which confirms that the models do
+not all perform the same. The ranking also shows a clear gap between the
+groups. All tree-based models stay above 69\%, while the linear models and
+Naive Bayes stay between 52\% and 67\%.
+
+% ---------------------------------------------------------------------
+% Decision boundaries. Removed to stay within the 10-page limit.
+% Remove the % signs below to add them back.
+% ---------------------------------------------------------------------
+%\begin{figure*}[htbp]
+%\centering
+%\includegraphics[width=\textwidth]{Figures/Evaluation/decision_boundaries.png}
+%\caption{Decision regions of each model trained on PC1 and PC2 only, with a
+%balanced sample of test patches. Colors show the tree types.}
+%\label{fig:boundaries}
+%\end{figure*}
+%
+%\textit{Decision Boundaries.} To show how the models differ, each one is
+%trained again on the first two PCs only (Fig.~\ref{fig:boundaries}). The
+%linear models split the plane with straight lines, and QDA and Naive Bayes
+%with smooth curves. These simple shapes cannot follow the mixed regions of
+%the classes. KNN and the tree-based models draw much more detailed regions,
+%which can wrap around small groups of patches. This explains why the
+%tree-based models perform best on this data.
+
+\textit{Explaining the Model with SHAP.} A good score is not enough if we
+cannot tell what the model has learned. SHAP~\cite{lundberg2017} splits
+each prediction into a sum of feature contributions,
+\begin{equation}
+f(\mathbf{x}) = \phi_0 + \sum_{j=1}^{p}\phi_j(\mathbf{x}),
+\end{equation}
+where $\phi_0$ is the average prediction and $\phi_j$ is how much feature
+$j$ raises or lowers the predicted probability of a class for this patch.
+We compute SHAP values for 200 random test patches. Fig.~\ref{fig:shap}
+shows them at three levels, for all classes together, for one class, and
+for one single patch. The feature values in the plots are standardized.
+
+\begin{figure*}[t]
+\centering
+\begin{subfigure}[t]{0.34\textwidth}
+  \centering
+  \includegraphics[width=\linewidth]{Figures/Evaluation/shap_global.png}
+  \caption{Mean impact of each feature, split by class}
+  \label{fig:shap_global}
+\end{subfigure}\hfill
+\begin{subfigure}[t]{0.32\textwidth}
+  \centering
+  \includegraphics[width=\linewidth]{Figures/Evaluation/shap_class.png}
+  \caption{Impact of each feature on the class Krummholz}
+  \label{fig:shap_class}
+\end{subfigure}\hfill
+\begin{subfigure}[t]{0.32\textwidth}
+  \centering
+  \includegraphics[width=\linewidth]{Figures/Evaluation/shap_waterfall.png}
+  \caption{Prediction for one Krummholz patch}
+  \label{fig:shap_waterfall}
+\end{subfigure}
+\caption{SHAP explanation of the final Gradient Boosting model on the test
+set.}
+\label{fig:shap}
+\end{figure*}
+
+Fig.~\ref{fig:shap_global} shows that elevation is by far the most
+important feature. Its total impact is about five times larger than that of
+the next features, which are the distances to water, roads and fire points
+and Wilderness Area~1. Elevation matters most for Lodgepole Pine and
+Spruce/Fir, the two large classes that differ mainly in height. Slope and
+Wilderness Areas~2 and~4 have almost no effect. This ranking agrees with
+the data inspection, where elevation was the only feature that clearly
+ordered the tree types. It also explains why the model works better on the
+original features than on the PCs, since PCA spreads elevation over several
+components.
+
+Fig.~\ref{fig:shap_class} shows how each feature affects the class
+Krummholz. Every dot is one patch, and its color shows the feature value.
+High elevation (red) pushes the prediction strongly toward Krummholz, by up
+to 0.8, while low elevation (blue) pushes it slightly away. Being far from
+roads and lying in Wilderness Area~3 also raise the chance of Krummholz,
+while being far from water lowers it. This matches what is known about
+Krummholz, a stunted forest that grows near the tree line on high and
+remote slopes.
+
+Fig.~\ref{fig:shap_waterfall} explains a single Krummholz patch that the
+model classifies correctly. The model starts from the average probability
+$\phi_0 = 0.067$ for this class and ends at 0.667. The largest increases
+come from the short distance to fire points ($+0.15$), the short distance
+to roads ($+0.10$), the high elevation ($+0.09$), the short distance to
+water ($+0.08$) and the steep slope ($+0.08$). Only the low sunlight at
+noon lowers the probability slightly ($-0.02$). So the model does not rely
+on elevation alone. For this patch, elevation is only moderately high, and
+the other features together provide most of the evidence.
+
+%#####################################################################
+\section{Conclusion}\label{sec:conc}
+
+This report asked whether map data alone can tell which trees grow on a
+patch of land. The answer is yes, to a large extent. Gradient Boosting,
+trained with class weights on the 14 original features, recognizes all
+seven tree types with a recall between 72\% and 93\% and reaches a test
+balanced accuracy of 80.9\%, close to its CV estimate.
+
+Three lessons stand out. First, on imbalanced data, the choice of metric
+changes the winner. Random Forest had the highest accuracy, but it missed
+many rare trees, and only balanced accuracy, $F_1$, Kappa and
+precision-recall curves revealed this. Second, PCA is useful to understand
+the data but not to compress it here. The features are weakly correlated,
+so ten of fourteen components are needed for 95\% of the variance, and
+every model lost performance on the PCs because PCA spreads elevation over
+several components. Third, the model learned what foresters already know.
+SHAP shows that elevation drives most predictions, and the remaining errors
+occur between tree types that grow at similar heights.
+
+The work has some limits. Only one tenth of the data was used, the 40
+soil-type columns were left out, and the paired $t$-test on overlapping
+folds is only approximate. Future work could add the soil types, which may
+help separate Lodgepole Pine from Spruce/Fir and Douglas-fir from Ponderosa
+Pine, use the full dataset, and try a supervised reduction such as LDA,
+which looks for the directions that separate the classes rather than those
+with the largest variance.
+
+\bibliographystyle{IEEEtran}
+\bibliography{main}
+
+\end{document}
