@@ -1,0 +1,184 @@
+INSE 6220 - Assignment 2 - True/False Questions (with answers)
+================================================================
+
+Principal Component Analysis
+----------------------------
+
+1. PCA is an unsupervised technique, meaning it does not require labeled data to find the principal components.
+   Answer: True
+   Explanation: PCA does not use any labels or target variable – it only looks at the covariance (or correlation) structure among the features themselves, which makes it an unsupervised technique.
+
+2. The first principal component (PC1) is the linear combination of the original variables that captures the maximum possible variance in the data.
+   Answer: True
+   Explanation: PC1 is defined as the linear combination of the original variables that has the largest possible variance, subject to the coefficient vector having unit length.
+
+3. Principal components are uncorrelated with one another.
+   Answer: True
+   Explanation: By construction, the principal components are derived from orthogonal eigenvectors of the covariance matrix, which guarantees that corr(Zj , Zk ) = 0 for j ≠ k.
+
+4. The last principal component always explains more variance than the first principal component.
+   Answer: False
+   Explanation: The variance of the j-th PC equals its corresponding eigenvalue λj , and the PCs are ordered so that λ1 ≥ λ2 ≥ · · · ≥ λp . The last PC has the smallest variance, not the largest.
+
+5. For a given eigenvalue, there is exactly one eigenvector that satisfies Ax = λx, with no other vectors sharing that property.
+   Answer: False
+   Explanation: An eigenvector’s direction is unique (up to sign), but its length is not: any nonzero scalar multiple of an eigenvector is also an eigenvector with the same eigenvalue. In PCA, eigenvectors are conventionally normalized to unit length.
+
+6. The sum of all the eigenvalues of the covariance matrix equals the total variance in the original data.
+   Answer: True
+   Explanation: The sum of the eigenvalues of the covariance matrix S equals the trace of S, which is the sum of the variances of the original variables – i.e., the total variance in the data.
+
+7. The proportion of variance explained by the j-th principal component is calculated as its eigenvalue divided by the sum of all eigenvalues.
+   Answer: True
+   Explanation: The explained variance of the j-th PC is given by ℓj = λj / Σ λj × 100%.
+
+8. PCA can effectively capture and unfold complex, curved (nonlinear) structure in data, such as points lying on a spiral or Swiss-roll manifold.
+   Answer: False
+   Explanation: PCA is fundamentally a linear technique: it finds linear combinations of the original variables and cannot unfold curved, nonlinear manifolds. Techniques like t-SNE, UMAP, Isomap, and Kernel PCA are designed for nonlinear structure.
+
+9. Running PCA on the correlation matrix (rather than the covariance matrix) is equivalent to first standardizing each variable to have unit variance.
+   Answer: True
+   Explanation: Applying PCA to the correlation matrix is equivalent to standardizing each variable to zero mean and unit variance before computing the covariance matrix. This is typically preferred when variables are on very different scales.
+
+10. In a correlation-matrix-based PCA, the Kaiser rule of thumb suggests keeping components with an eigenvalue greater than 1, and also retaining any component with an eigenvalue less than 1 since every component still adds some information.
+   Answer: False
+   Explanation: The Kaiser rule says to drop components with eigenvalue less than 1, since such a component explains less variance than a single original standardized variable would.
+
+11. In a PCA biplot, a narrow angle between a variable’s vector and a principal component axis indicates that the variable contributes strongly to that component.
+   Answer: True
+   Explanation: Each variable is represented as a vector in the biplot, and a narrow angle to a PC axis indicates a large loading (strong contribution) on that component.
+
+12. In a scree plot, the recommended number of components to retain is always exactly the first component, since it always explains the most variance.
+   Answer: False
+   Explanation: A scree plot shows explained variance versus the number of components, and the “elbow” is where the curve flattens out; analysts look for the point after which additional components add little explanatory value, which is not always just one component.
+
+Machine Learning
+----------------
+
+1. Machine Learning is a subset of Artificial Intelligence that enables computers to learn patterns from data without being explicitly programmed.
+   Answer: True
+   Explanation: Machine Learning is defined as a subset of AI that enables computers to learn patterns from data and make predictions or decisions without being explicitly programmed for every rule.
+
+2. Supervised learning uses labeled data, while unsupervised learning uses unlabeled data.
+   Answer: True
+   Explanation: Supervised learning uses labeled data (input-output pairs) to learn a mapping function, while unsupervised learning works with unlabeled data to find hidden patterns or structure, such as clusters.
+
+3. In supervised learning, classification predicts continuous numeric values while regression predicts discrete class labels.
+   Answer: False
+   Explanation: This is reversed: classification predicts discrete class labels (e.g., spam vs. not spam), while regression predicts continuous numeric values (e.g., house price).
+
+4. Clustering assigns objects to predefined classes, similar to classification.
+   Answer: False
+   Explanation: Clustering does not use predefined classes – it identifies similarities between objects and groups them into clusters based on shared characteristics. Using predefined classes to assign objects is what classification does.
+
+5. In a classification decision tree, a leaf node represents a further split in the data based on a feature.
+   Answer: False
+   Explanation: A leaf node represents a final prediction (class label), not a further split. Internal (decision) nodes represent splits based on a feature.
+
+6. Random Forest builds multiple decision trees and combines their predictions using majority voting (for classification tasks).
+   Answer: True
+   Explanation: A Random Forest builds many individual decision trees (often via bagging) and combines their individual class predictions using majority voting to produce the final prediction.
+
+7. Naive Bayes assumes that features are strongly correlated with one another, given the class.
+   Answer: False
+   Explanation: Naive Bayes is called “naive” precisely because it assumes features are conditionally independent given the class – not that they are strongly correlated.
+
+8. K-Nearest Neighbors is called a “lazy learner” because it does not build an explicit model during training and instead stores the training data for use at prediction time.
+   Answer: True
+   Explanation: KNN does not build an explicit model during training; instead, it stores the entire training dataset and only performs computation (finding nearest neighbors) at prediction time.
+
+9. Support Vector Machines aim to find the hyperplane that minimizes the margin between classes.
+   Answer: False
+   Explanation: SVM aims to find the hyperplane that maximizes the margin between classes, for better generalization.
+
+10. In K-means clustering, the number of clusters K must be specified in advance.
+   Answer: True
+   Explanation: K-means requires the number of clusters K to be chosen before running the algorithm; it does not determine the optimal number of clusters on its own.
+
+11. In K-means clustering, centroids are updated by taking the median of the points assigned to each cluster.
+   Answer: False
+   Explanation: In K-means, centroids are updated by taking the mean (average) of all points currently assigned to that cluster, not the median – this is where the “means” in K-means comes from.
+
+12. Classification accuracy is calculated as the number of correct classifications divided by the total number of test cases.
+   Answer: True
+   Explanation: This is exactly the standard definition of classification accuracy.
+
+13. Semi-supervised learning uses only unlabeled data, just like unsupervised learning.
+   Answer: False
+   Explanation: Semi-supervised learning uses a small amount of labeled data combined with a large amount of unlabeled data – it is not restricted to unlabeled data only.
+
+14. PCA can be combined with a classification algorithm in PyCaret by setting pca=
+   Answer: True
+   Explanation: In PyCaret’s classification module, PCA-based dimensionality reduction can be enabled directly within the setup() function by setting pca=True and specifying pca components.
+
+15. The primary objective of model training is to find parameters that minimize the loss function.
+   Answer: True
+   Explanation: The primary objective of model training is to find the parameters that minimize the chosen loss function, which in turn helps the model capture patterns in the training data.
+
+16. The training set is used to learn the model’s parameters, while the test set provides a final evaluation on unseen data.
+   Answer: True
+   Explanation: The training set is used to learn (fit) the model’s parameters, while the test set is reserved to provide a final, unbiased evaluation of the model on unseen data.
+
+17. Mean Squared Error (MSE) heavily penalizes large prediction errors because it squares each error before averaging.
+   Answer: True
+   Explanation: MSE squares each prediction error before averaging, which heavily penalizes large errors relative to small ones – a key property distinguishing it from MAE.
+
+18. Mean Absolute Error (MAE) is generally more robust to outliers than Mean Squared Error (MSE).
+   Answer: True
+   Explanation: Since MAE uses absolute errors (linear penalty) rather than squared errors (quadratic penalty), a single large outlier contributes proportionally rather than dominating the loss.
+
+19. Huber Loss behaves like MSE for large errors and like MAE for small errors.
+   Answer: False
+   Explanation: This is reversed: Huber loss behaves like MSE (quadratic) for small errors and like MAE (linear) for large errors, combining accuracy for small errors with robustness to outliers for large ones.
+
+20. Cross-Entropy Loss is primarily used for regression problems.
+   Answer: False
+   Explanation: Cross-Entropy Loss is used for classification problems, not regression – it measures how well predicted class probabilities match the true class labels.
+
+21. Cross-entropy loss increases as the predicted probability assigned to the true class increases.
+   Answer: False
+   Explanation: Cross-entropy loss is L = − log(ptrue ). As this probability increases toward 1, − log of it decreases toward 0, so the loss decreases, not increases.
+
+22. Gradient descent updates model parameters by moving in the direction of the positive gradient.
+   Answer: False
+   Explanation: Gradient descent updates parameters by moving in the direction of the negative gradient (steepest descent), since the gradient itself points in the direction of the steepest increase in the loss.
+
+23. A confusion matrix
+   Answer: True
+   Explanation: By definition, a True Positive occurs when the model predicts the positive class and the actual class is also positive.
+
+24. Accuracy alone can be misleading on imbalanced datasets, since a trivial model predicting only the majority class can still achieve high accuracy.
+   Answer: True
+   Explanation: As illustrated by the airport bag-screening and manufacturing-defect examples, a trivial majority-class model can achieve high accuracy while completely failing to detect the minority class.
+
+25. Precision measures the proportion of actual positive cases that the model successfully detects.
+   Answer: False
+   Explanation: This describes recall, not precision. Precision = T P/(T P + F P ) measures the proportion of predicted positives that are actually positive.
+
+26. Recall (sensitivity) is the appropriate metric to prioritize when false negatives are especially costly, such as missing a fraudulent transaction.
+   Answer: True
+   Explanation: Recall = T P/(T P + F N ) should be prioritized when false negatives are especially costly, since low recall means many relevant positive cases go undetected.
+
+27. Specificity measures the proportion of predicted negatives that are truly negative.
+   Answer: False
+   Explanation: Specificity = T N/(T N +F P ) measures the proportion of actual negative cases correctly identified as negative – not the proportion of predicted negatives that are truly negative (that is the Negative Predictive Value, NPV).
+
+28. The relationship FPR = 1 - Specificity always holds.
+   Answer: True
+   Explanation: Since F P R = F P/(F P + T N ) and Specif icity = T N/(T N + F P ), these two fractions add up to 1.
+
+29. The F1 score is the arithmetic mean of precision and recall.
+   Answer: False
+   Explanation: The F1 score is the harmonic mean of precision and recall, not the arithmetic mean, which penalizes cases where one of the two values is low much more heavily.
+
+30. An ROC-AUC value of 0.5 indicates the classifier performs no better than random guessing.
+   Answer: True
+   Explanation: An AUC of 0.5 means the classifier’s ranking of positive vs. negative samples is no better than random guessing.
+
+31. In K-fold cross-validation, each observation is used for validation exactly once across the K iterations.
+   Answer: True
+   Explanation: Each fold serves as the validation set exactly once (while the other K − 1 folds are used for training), so every observation is validated on exactly once overall.
+
+32. In 10-fold cross-validation, each training iteration uses 9 folds for training and 1 fold for validation.
+   Answer: True
+   Explanation: With K = 10 folds, one fold is held out for validation at each iteration, and the remaining K − 1 = 9 folds are used for training.
